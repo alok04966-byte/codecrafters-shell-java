@@ -1,4 +1,6 @@
 import java.io.File;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -37,21 +39,30 @@ public class Main {
             } 
             // 3. Handle the "pwd" builtin command
             else if (command.equals("pwd")) {
-                // Return our tracked current directory
                 System.out.println(currentWorkingDirectory);
             }
-            // 4. Handle the "cd" builtin command (Absolute Paths)
+            // 4. Handle the "cd" builtin command (Absolute & Relative Paths)
             else if (command.equals("cd")) {
                 if (inputParts.length > 1) {
-                    String targetPath = inputParts[1];
-                    File targetDir = new File(targetPath);
+                    String targetPathStr = inputParts[1];
+                    Path targetPath;
 
-                    // Check if the directory exists and is actually a directory
+                    // If it's an absolute path, resolve it from root; otherwise, resolve it relative to current directory
+                    if (targetPathStr.startsWith("/")) {
+                        targetPath = Paths.get(targetPathStr);
+                    } else {
+                        targetPath = Paths.get(currentWorkingDirectory, targetPathStr);
+                    }
+
+                    // .normalize() resolves internal shortcuts like "." and ".." smoothly
+                    Path normalizedPath = targetPath.normalize();
+                    File targetDir = normalizedPath.toFile();
+
+                    // Check if the target resolved directory actually exists
                     if (targetDir.exists() && targetDir.isDirectory()) {
-                        // Update our tracked working directory state
                         currentWorkingDirectory = targetDir.getAbsolutePath();
                     } else {
-                        System.out.println("cd: " + targetPath + ": No such file or directory");
+                        System.out.println("cd: " + targetPathStr + ": No such file or directory");
                     }
                 }
             }
@@ -85,9 +96,6 @@ public class Main {
                     }
 
                     ProcessBuilder processBuilder = new ProcessBuilder(commandList);
-                    
-                    // Crucial: Set the working directory for external commands 
-                    // so they launch from our tracked 'cd' location
                     processBuilder.directory(new File(currentWorkingDirectory));
                     
                     processBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
