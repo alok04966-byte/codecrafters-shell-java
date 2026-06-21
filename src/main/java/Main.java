@@ -43,14 +43,20 @@ public class Main {
         List<String> builtinCmd;
         List<List<String>> externalCmds;
         
-        CommandGroup(List<String> builtinCmd) {
-            this.isBuiltin = true;
-            this.builtinCmd = builtinCmd;
+        // Static factory method for built-ins
+        public static CommandGroup createBuiltin(List<String> builtinCmd) {
+            CommandGroup cg = new CommandGroup();
+            cg.isBuiltin = true;
+            cg.builtinCmd = builtinCmd;
+            return cg;
         }
         
-        CommandGroup(List<List<String>> externalCmds) {
-            this.isBuiltin = false;
-            this.externalCmds = externalCmds;
+        // Static factory method for external pipelines
+        public static CommandGroup createExternal(List<List<String>> externalCmds) {
+            CommandGroup cg = new CommandGroup();
+            cg.isBuiltin = false;
+            cg.externalCmds = externalCmds;
+            return cg;
         }
     }
 
@@ -160,7 +166,6 @@ public class Main {
                 pipelines.set(pipelines.size() - 1, new ArrayList<>(lastArgs.subList(0, redirectIndex)));
             }
 
-            // Grouping logic: Chunk commands into continuous built-in execution or real Process-OS pipelines
             List<CommandGroup> groups = new ArrayList<>();
             List<List<String>> currentExternal = new ArrayList<>();
             
@@ -168,16 +173,16 @@ public class Main {
                 if (segment.isEmpty()) continue;
                 if (isBuiltin(segment.get(0))) {
                     if (!currentExternal.isEmpty()) {
-                        groups.add(new CommandGroup(new ArrayList<>(currentExternal)));
+                        groups.add(CommandGroup.createExternal(new ArrayList<>(currentExternal)));
                         currentExternal.clear();
                     }
-                    groups.add(new CommandGroup(segment));
+                    groups.add(CommandGroup.createBuiltin(segment));
                 } else {
                     currentExternal.add(segment);
                 }
             }
             if (!currentExternal.isEmpty()) {
-                groups.add(new CommandGroup(currentExternal));
+                groups.add(CommandGroup.createExternal(currentExternal));
             }
 
             boolean exitShell = false;
@@ -187,7 +192,6 @@ public class Main {
             for (int pIndex = 0; pIndex < groups.size(); pIndex++) {
                 CommandGroup group = groups.get(pIndex);
                 boolean isLastGroup = (pIndex == groups.size() - 1);
-                CommandGroup nextGroup = isLastGroup ? null : groups.get(pIndex + 1);
                 
                 if (group.isBuiltin) {
                     File outputForThisGroup = null;
@@ -260,7 +264,6 @@ public class Main {
                             lastPb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                         }
                     } else {
-                        // Triggers SIGPIPE automatically when the next pipeline piece doesn't read the piped content
                         closeOutputPipe = true; 
                     }
 
@@ -304,7 +307,7 @@ public class Main {
                         System.err.println("Error: " + e.getMessage());
                     }
                     
-                    inputForNextGroup = null; // Temp file handled cleanly
+                    inputForNextGroup = null;
                 }
             }
             
