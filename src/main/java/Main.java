@@ -1,8 +1,9 @@
-import java.util.Scanner;
-
 public class Main {
     public static void main(String[] args) throws Exception {
-        // TODO: Uncomment the code below to pass the first stage
-        // System.out.print("$ ");
+        // Print the prompt
+        System.out.print("$ ");
+        
+        // Flush the output stream to ensure it displays immediately
+        System.out.flush();
     }
 }
