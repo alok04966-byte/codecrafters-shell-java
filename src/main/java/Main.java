@@ -28,7 +28,6 @@ public class Main {
     }
 
     private static List<BackgroundJob> jobList = new ArrayList<>();
-    private static int nextJobNumber = 1;
 
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
@@ -284,11 +283,23 @@ public class Main {
                         
                         if (runInBackground) {
                             long pid = process.pid();
-                            System.out.println("[" + nextJobNumber + "] " + pid);
+                            
+                            // --- DYNAMIC JOB NUMBER RECYCLING CALCULATION ---
+                            int newJobNumber = 1;
+                            if (!jobList.isEmpty()) {
+                                int maxJobNumber = 0;
+                                for (BackgroundJob j : jobList) {
+                                    if (j.jobNumber > maxJobNumber) {
+                                        maxJobNumber = j.jobNumber;
+                                    }
+                                }
+                                newJobNumber = maxJobNumber + 1;
+                            }
+                            
+                            System.out.println("[" + newJobNumber + "] " + pid);
                             System.out.flush();
                             
-                            jobList.add(new BackgroundJob(nextJobNumber, process, pid, originalCommandString));
-                            nextJobNumber++;
+                            jobList.add(new BackgroundJob(newJobNumber, process, pid, originalCommandString));
                         } else {
                             process.waitFor();
                         }
