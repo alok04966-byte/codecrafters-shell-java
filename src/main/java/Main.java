@@ -24,7 +24,7 @@ public class Main {
                 continue;
             }
 
-            // Parse input safely handling single quotes
+            // Parse input safely handling single and double quotes
             List<String> argsList = parseArguments(input);
             if (argsList.isEmpty()) {
                 continue;
@@ -113,35 +113,41 @@ public class Main {
     }
 
     /**
-     * Correctly parses the command line input into separate arguments,
-     * respecting single quotes, preserving spaces inside them, and handling concatenation.
+     * Parses the command line input into separate arguments,
+     * respecting both single (') and double (") quotes.
      */
     private static List<String> parseArguments(String input) {
         List<String> result = new ArrayList<>();
         StringBuilder currentArg = new StringBuilder();
-        boolean inQuotes = false;
-        boolean hasContent = false; // Tracks if we're currently building a token
+        boolean inSingleQuotes = false;
+        boolean inDoubleQuotes = false;
+        boolean hasContent = false; // Tracks if we are constructing a token context
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            if (c == '\'') {
-                inQuotes = !inQuotes;
-                hasContent = true; // Quotes create an argument string context (even empty ones like '')
-            } else if (Character.isWhitespace(c) && !inQuotes) {
-                // If we hit an unquoted space, finalize the current argument token if it exists
+            if (c == '\'' && !inDoubleQuotes) {
+                // Toggle single quote state only if we aren't already inside double quotes
+                inSingleQuotes = !inSingleQuotes;
+                hasContent = true;
+            } else if (c == '"' && !inSingleQuotes) {
+                // Toggle double quote state only if we aren't already inside single quotes
+                inDoubleQuotes = !inDoubleQuotes;
+                hasContent = true;
+            } else if (Character.isWhitespace(c) && !inSingleQuotes && !inDoubleQuotes) {
+                // If we hit an unquoted whitespace, finalize the current argument token
                 if (hasContent) {
                     result.add(currentArg.toString());
                     currentArg.setLength(0);
                     hasContent = false;
                 }
             } else {
+                // Accumulate normal characters or literal internal quotes
                 currentArg.append(c);
                 hasContent = true;
             }
         }
 
-        // Add the trailing argument if present
         if (hasContent) {
             result.add(currentArg.toString());
         }
