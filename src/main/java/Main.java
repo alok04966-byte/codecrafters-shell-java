@@ -4,12 +4,10 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
-        // Run the Read-Eval-Print Loop indefinitely
         while (true) {
             System.out.print("$ ");
             System.out.flush();
 
-            // Exit the loop if the input stream is closed
             if (!scanner.hasNextLine()) {
                 break;
             }
@@ -18,12 +16,18 @@ public class Main {
 
             // 1. Handle the "exit" builtin command
             if (input.equals("exit") || input.equals("exit 0")) {
-                break; // This breaks the loop, allowing the program to terminate naturally
-                // Alternatively, you could use System.exit(0);
+                break;
+            } 
+            // 2. Handle the "echo" builtin command
+            else if (input.startsWith("echo ")) {
+                // Extract everything after "echo " (5 characters)
+                String arguments = input.substring(5);
+                System.out.println(arguments);
+            } 
+            // 3. Fallback for invalid commands
+            else {
+                System.out.println(input + ": command not found");
             }
-
-            // 2. Fallback for invalid commands
-            System.out.println(input + ": command not found");
         }
     }
 }
