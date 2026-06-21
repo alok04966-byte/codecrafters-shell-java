@@ -31,10 +31,11 @@ public class Main {
                 continue;
             }
 
-            // --- Detect Redirection Operators (> / 1> / >> / 1>> / 2>) ---
+            // --- Detect Redirection Operators (> / 1> / >> / 1>> / 2> / 2>>) ---
             String stdoutRedirectFile = null;
             String stderrRedirectFile = null;
             boolean appendStdout = false;
+            boolean appendStderr = false;
             int redirectIndex = -1;
 
             for (int i = 0; i < argsList.size(); i++) {
@@ -43,20 +44,28 @@ public class Main {
                     if (i + 1 < argsList.size()) {
                         stdoutRedirectFile = argsList.get(i + 1);
                         redirectIndex = i;
-                        appendStdout = false; // Overwrite mode
+                        appendStdout = false;
                         break;
                     }
                 } else if (arg.equals(">>") || arg.equals("1>>")) {
                     if (i + 1 < argsList.size()) {
                         stdoutRedirectFile = argsList.get(i + 1);
                         redirectIndex = i;
-                        appendStdout = true;  // Append mode
+                        appendStdout = true;
                         break;
                     }
                 } else if (arg.equals("2>")) {
                     if (i + 1 < argsList.size()) {
                         stderrRedirectFile = argsList.get(i + 1);
                         redirectIndex = i;
+                        appendStderr = false;
+                        break;
+                    }
+                } else if (arg.equals("2>>")) {
+                    if (i + 1 < argsList.size()) {
+                        stderrRedirectFile = argsList.get(i + 1);
+                        redirectIndex = i;
+                        appendStderr = true; // Toggle Append Mode for Stderr
                         break;
                     }
                 }
@@ -79,14 +88,13 @@ public class Main {
             // Handle standard output redirection setup (Overwrite vs Append)
             if (stdoutRedirectFile != null) {
                 stdoutFileTarget = resolveFile(stdoutRedirectFile);
-                // The second parameter specifies whether to append (true) or overwrite (false)
                 outStream = new PrintStream(new FileOutputStream(stdoutFileTarget, appendStdout));
             }
 
-            // Handle standard error redirection setup
+            // Handle standard error redirection setup (Overwrite vs Append)
             if (stderrRedirectFile != null) {
                 stderrFileTarget = resolveFile(stderrRedirectFile);
-                errStream = new PrintStream(new FileOutputStream(stderrFileTarget, false));
+                errStream = new PrintStream(new FileOutputStream(stderrFileTarget, appendStderr));
             }
 
             try {
@@ -160,7 +168,6 @@ public class Main {
                         
                         // Apply output routing configurations to the system environment builder
                         if (stdoutFileTarget != null) {
-                            // In Java, ProcessBuilder.redirectAppend lets us append safely for external commands
                             if (appendStdout) {
                                 processBuilder.redirectOutput(ProcessBuilder.Redirect.appendTo(stdoutFileTarget));
                             } else {
@@ -171,7 +178,11 @@ public class Main {
                         }
                         
                         if (stderrFileTarget != null) {
-                            processBuilder.redirectError(stderrFileTarget);
+                            if (appendStderr) {
+                                processBuilder.redirectError(ProcessBuilder.Redirect.appendTo(stderrFileTarget));
+                            } else {
+                                processBuilder.redirectError(stderrFileTarget);
+                            }
                         } else {
                             processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
                         }
