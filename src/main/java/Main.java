@@ -1,9 +1,16 @@
+import java.util.Scanner;
+
 public class Main {
     public static void main(String[] args) throws Exception {
-        // Print the prompt
+        // 1. Display the prompt (keeping the code from the previous stage)
         System.out.print("$ ");
-        
-        // Flush the output stream to ensure it displays immediately
-        System.out.flush();
+        System.out.flush(); 
+
+        // 2. Read the user's input
+        Scanner scanner = new Scanner(System.in);
+        String input = scanner.nextLine();
+
+        // 3. Print the error message in the exact format required
+        System.out.println(input + ": command not found");
     }
 }
