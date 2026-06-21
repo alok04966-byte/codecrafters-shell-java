@@ -102,30 +102,108 @@ public class Main {
                 continue;
             }
 
-            int pipeIndex = argsList.indexOf("|");
-            if (pipeIndex != -1) {
-                List<String> leftArgs = new ArrayList<>(argsList.subList(0, pipeIndex));
-                List<String> rightArgs = new ArrayList<>(argsList.subList(pipeIndex + 1, argsList.size()));
+            List<List<String>> pipelines = new ArrayList<>();
+            List<String> currentSegment = new ArrayList<>();
+            for (String arg : argsList) {
+                if (arg.equals("|")) {
+                    pipelines.add(currentSegment);
+                    currentSegment = new ArrayList<>();
+                } else {
+                    currentSegment.add(arg);
+                }
+            }
+            pipelines.add(currentSegment);
 
-                String leftCmd = leftArgs.get(0);
-                String rightCmd = rightArgs.get(0);
+            if (pipelines.size() > 1) {
+                List<String> lastArgs = pipelines.get(pipelines.size() - 1);
+                String stdoutRedirectFile = null;
+                String stderrRedirectFile = null;
+                boolean appendStdout = false;
+                boolean appendStderr = false;
+                int redirectIndex = -1;
 
-                String leftExe = getExecutablePath(leftCmd);
-                String rightExe = getExecutablePath(rightCmd);
+                for (int i = 0; i < lastArgs.size(); i++) {
+                    String arg = lastArgs.get(i);
+                    if (arg.equals(">") || arg.equals("1>")) {
+                        if (i + 1 < lastArgs.size()) {
+                            stdoutRedirectFile = lastArgs.get(i + 1);
+                            redirectIndex = i;
+                            appendStdout = false;
+                            break;
+                        }
+                    } else if (arg.equals(">>") || arg.equals("1>>")) {
+                        if (i + 1 < lastArgs.size()) {
+                            stdoutRedirectFile = lastArgs.get(i + 1);
+                            redirectIndex = i;
+                            appendStdout = true;
+                            break;
+                        }
+                    } else if (arg.equals("2>")) {
+                        if (i + 1 < lastArgs.size()) {
+                            stderrRedirectFile = lastArgs.get(i + 1);
+                            redirectIndex = i;
+                            appendStderr = false;
+                            break;
+                        }
+                    } else if (arg.equals("2>>")) {
+                        if (i + 1 < lastArgs.size()) {
+                            stderrRedirectFile = lastArgs.get(i + 1);
+                            redirectIndex = i;
+                            appendStderr = true;
+                            break;
+                        }
+                    }
+                }
 
-                if (leftExe != null && rightExe != null) {
-                    ProcessBuilder pb1 = new ProcessBuilder(leftArgs);
-                    pb1.directory(new File(currentWorkingDirectory));
+                if (redirectIndex != -1) {
+                    pipelines.set(pipelines.size() - 1, new ArrayList<>(lastArgs.subList(0, redirectIndex)));
+                }
 
-                    ProcessBuilder pb2 = new ProcessBuilder(rightArgs);
-                    pb2.directory(new File(currentWorkingDirectory));
+                List<ProcessBuilder> pbs = new ArrayList<>();
+                boolean allValid = true;
+                for (List<String> pArgs : pipelines) {
+                    if (pArgs.isEmpty()) {
+                        allValid = false;
+                        break;
+                    }
+                    String exe = getExecutablePath(pArgs.get(0));
+                    if (exe == null) {
+                        System.err.println(pArgs.get(0) + ": command not found");
+                        allValid = false;
+                        break;
+                    }
+                    ProcessBuilder pb = new ProcessBuilder(pArgs);
+                    pb.directory(new File(currentWorkingDirectory));
+                    pbs.add(pb);
+                }
 
-                    pb1.redirectError(ProcessBuilder.Redirect.INHERIT);
-                    pb2.redirectError(ProcessBuilder.Redirect.INHERIT);
-                    pb2.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                if (allValid) {
+                    for (int i = 0; i < pbs.size(); i++) {
+                        pbs.get(i).redirectError(ProcessBuilder.Redirect.INHERIT);
+                    }
+                    
+                    if (stderrRedirectFile != null) {
+                        File stderrFileTarget = resolveFile(stderrRedirectFile);
+                        if (appendStderr) {
+                            pbs.get(pbs.size() - 1).redirectError(ProcessBuilder.Redirect.appendTo(stderrFileTarget));
+                        } else {
+                            pbs.get(pbs.size() - 1).redirectError(stderrFileTarget);
+                        }
+                    }
+
+                    if (stdoutRedirectFile != null) {
+                        File stdoutFileTarget = resolveFile(stdoutRedirectFile);
+                        if (appendStdout) {
+                            pbs.get(pbs.size() - 1).redirectOutput(ProcessBuilder.Redirect.appendTo(stdoutFileTarget));
+                        } else {
+                            pbs.get(pbs.size() - 1).redirectOutput(stdoutFileTarget);
+                        }
+                    } else {
+                        pbs.get(pbs.size() - 1).redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    }
 
                     try {
-                        List<Process> processes = ProcessBuilder.startPipeline(Arrays.asList(pb1, pb2));
+                        List<Process> processes = ProcessBuilder.startPipeline(pbs);
                         Process lastProcess = processes.get(processes.size() - 1);
                         
                         if (runInBackground) {
@@ -149,9 +227,6 @@ public class Main {
                     } catch (Exception e) {
                         System.err.println("Error: " + e.getMessage());
                     }
-                } else {
-                    if (leftExe == null) System.err.println(leftCmd + ": command not found");
-                    else System.err.println(rightCmd + ": command not found");
                 }
                 continue;
             }
