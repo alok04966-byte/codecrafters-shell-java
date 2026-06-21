@@ -1,5 +1,4 @@
 import java.io.File;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -21,7 +20,7 @@ public class Main {
                 continue;
             }
 
-            // Split the input into command and arguments (handling multiple spaces)
+            // Split input into command and its parts
             String[] inputParts = input.split("\\s+");
             String command = inputParts[0];
 
@@ -34,13 +33,20 @@ public class Main {
                 String arguments = input.substring(5);
                 System.out.println(arguments);
             } 
-            // 3. Handle the "type" builtin command
+            // 3. Handle the "pwd" builtin command
+            else if (command.equals("pwd")) {
+                // System.getProperty("user.dir") retrieves the current working directory path
+                String currentDirectory = System.getProperty("user.dir");
+                System.out.println(currentDirectory);
+            }
+            // 4. Handle the "type" builtin command
             else if (command.equals("type")) {
                 String commandToCheck = inputParts[1];
                 
                 if (commandToCheck.equals("echo") || 
                     commandToCheck.equals("exit") || 
-                    commandToCheck.equals("type")) {
+                    commandToCheck.equals("type") ||
+                    commandToCheck.equals("pwd")) {
                     System.out.println(commandToCheck + " is a shell builtin");
                 } else {
                     String executablePath = getExecutablePath(commandToCheck);
@@ -51,28 +57,22 @@ public class Main {
                     }
                 }
             }
-            // 4. Handle External Programs
+            // 5. Handle External Programs
             else {
                 String executablePath = getExecutablePath(command);
                 if (executablePath != null) {
-                    // Reconstruct the command line arguments list
                     List<String> commandList = new ArrayList<>();
-                    // Per the CodeCrafters hint: Use the exact command name instead of full path 
-                    // to match argument expectations (e.g., Arg #0 being the executable name)
                     commandList.add(command); 
                     for (int i = 1; i < inputParts.length; i++) {
                         commandList.add(inputParts[i]);
                     }
 
-                    // Start the process
                     ProcessBuilder processBuilder = new ProcessBuilder(commandList);
-                    
-                    // Redirect errors and output so they stream directly to our shell's terminal
                     processBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                     processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
                     
                     Process process = processBuilder.start();
-                    process.waitFor(); // Wait for the external program to finish executing
+                    process.waitFor();
                 } else {
                     System.out.println(input + ": command not found");
                 }
@@ -80,7 +80,6 @@ public class Main {
         }
     }
 
-    // Helper method to look up an executable in the PATH environment variable
     private static String getExecutablePath(String command) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv != null) {
