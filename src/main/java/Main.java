@@ -31,9 +31,10 @@ public class Main {
                 continue;
             }
 
-            // --- Detect Redirection Operators (> / 1> / 2>) ---
+            // --- Detect Redirection Operators (> / 1> / >> / 1>> / 2>) ---
             String stdoutRedirectFile = null;
             String stderrRedirectFile = null;
+            boolean appendStdout = false;
             int redirectIndex = -1;
 
             for (int i = 0; i < argsList.size(); i++) {
@@ -42,6 +43,14 @@ public class Main {
                     if (i + 1 < argsList.size()) {
                         stdoutRedirectFile = argsList.get(i + 1);
                         redirectIndex = i;
+                        appendStdout = false; // Overwrite mode
+                        break;
+                    }
+                } else if (arg.equals(">>") || arg.equals("1>>")) {
+                    if (i + 1 < argsList.size()) {
+                        stdoutRedirectFile = argsList.get(i + 1);
+                        redirectIndex = i;
+                        appendStdout = true;  // Append mode
                         break;
                     }
                 } else if (arg.equals("2>")) {
@@ -67,10 +76,11 @@ public class Main {
             File stdoutFileTarget = null;
             File stderrFileTarget = null;
 
-            // Handle standard output redirection setup
+            // Handle standard output redirection setup (Overwrite vs Append)
             if (stdoutRedirectFile != null) {
                 stdoutFileTarget = resolveFile(stdoutRedirectFile);
-                outStream = new PrintStream(new FileOutputStream(stdoutFileTarget, false));
+                // The second parameter specifies whether to append (true) or overwrite (false)
+                outStream = new PrintStream(new FileOutputStream(stdoutFileTarget, appendStdout));
             }
 
             // Handle standard error redirection setup
@@ -150,7 +160,12 @@ public class Main {
                         
                         // Apply output routing configurations to the system environment builder
                         if (stdoutFileTarget != null) {
-                            processBuilder.redirectOutput(stdoutFileTarget);
+                            // In Java, ProcessBuilder.redirectAppend lets us append safely for external commands
+                            if (appendStdout) {
+                                processBuilder.redirectOutput(ProcessBuilder.Redirect.appendTo(stdoutFileTarget));
+                            } else {
+                                processBuilder.redirectOutput(stdoutFileTarget);
+                            }
                         } else {
                             processBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                         }
@@ -167,8 +182,7 @@ public class Main {
                         errStream.println(command + ": command not found");
                     }
                 }
-            } // Close any custom file streaming scopes to ensure flush safety
-            finally {
+            } finally {
                 if (stdoutRedirectFile != null) {
                     outStream.close();
                 }
