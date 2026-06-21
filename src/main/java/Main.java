@@ -9,6 +9,22 @@ import java.util.Scanner;
 
 public class Main {
     private static String currentWorkingDirectory = System.getProperty("user.dir");
+    
+    // --- Data structure to track background jobs ---
+    private static class BackgroundJob {
+        int jobNumber;
+        long pid;
+        String commandString;
+
+        public BackgroundJob(int jobNumber, long pid, String commandString) {
+            this.jobNumber = jobNumber;
+            this.pid = pid;
+            this.commandString = commandString;
+        }
+    }
+
+    private static List<BackgroundJob> jobList = new ArrayList<>();
+    private static int nextJobNumber = 1;
 
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
@@ -26,6 +42,9 @@ public class Main {
                 continue;
             }
 
+            // Save a clean copy of the original input string for job tracking before token manipulation
+            String originalCommandString = input;
+
             List<String> argsList = parseArguments(input);
             if (argsList.isEmpty()) {
                 continue;
@@ -35,8 +54,12 @@ public class Main {
             boolean runInBackground = false;
             if (argsList.get(argsList.size() - 1).equals("&")) {
                 runInBackground = true;
-                // Pop the ampersand out of the executable argument array context
                 argsList.remove(argsList.size() - 1);
+                
+                // Clean up the trailing ampersand from our tracked command string representation
+                if (originalCommandString.endsWith("&")) {
+                    originalCommandString = originalCommandString.substring(0, originalCommandString.length() - 1).trim();
+                }
             }
 
             if (argsList.isEmpty()) {
@@ -83,7 +106,6 @@ public class Main {
                 }
             }
 
-            // Siphon off redirection parameters from the core executable context
             List<String> commandArgs = argsList;
             if (redirectIndex != -1) {
                 commandArgs = new ArrayList<>(argsList.subList(0, redirectIndex));
@@ -91,7 +113,6 @@ public class Main {
 
             String command = commandArgs.get(0);
 
-            // Initialize fallback standard target routing
             PrintStream outStream = System.out;
             PrintStream errStream = System.err;
             File stdoutFileTarget = null;
@@ -154,7 +175,10 @@ public class Main {
                 }
                 // 5. Handle the "jobs" builtin command
                 else if (command.equals("jobs")) {
-                    // Empty implementation per stage specifications
+                    // Iterate and display all currently tracked background processes
+                    for (BackgroundJob job : jobList) {
+                        outStream.println("[" + job.jobNumber + "] " + job.pid + " " + job.commandString);
+                    }
                 }
                 // 6. Handle the "type" builtin command
                 else if (command.equals("type")) {
@@ -204,13 +228,13 @@ public class Main {
                         Process process = processBuilder.start();
                         
                         if (runInBackground) {
-                            // Extract process identifier natively (available starting in Java 9)
                             long pid = process.pid();
-                            // Per requirements, only 1 job runs at a time in this stage, so job index is hardcoded to [1]
-                            System.out.println("[1] " + pid);
+                            System.out.println("[" + nextJobNumber + "] " + pid);
                             System.out.flush();
                             
-                            // DO NOT call process.waitFor(). Leak it asynchronously and continue loop.
+                            // Save job metadata into state collection table
+                            jobList.add(new BackgroundJob(nextJobNumber, pid, originalCommandString));
+                            nextJobNumber++;
                         } else {
                             process.waitFor();
                         }
@@ -219,8 +243,6 @@ public class Main {
                     }
                 }
             } finally {
-                // If running in background, closing streams early can crash active background pipelines.
-                // We only safely trigger cleanup closures for synchronous tracking contexts.
                 if (!runInBackground) {
                     if (stdoutRedirectFile != null) {
                         outStream.close();
