@@ -41,24 +41,34 @@ public class Main {
             else if (command.equals("pwd")) {
                 System.out.println(currentWorkingDirectory);
             }
-            // 4. Handle the "cd" builtin command (Absolute & Relative Paths)
+            // 4. Handle the "cd" builtin command (Absolute, Relative & Home Path Expansion)
             else if (command.equals("cd")) {
                 if (inputParts.length > 1) {
                     String targetPathStr = inputParts[1];
                     Path targetPath;
 
-                    // If it's an absolute path, resolve it from root; otherwise, resolve it relative to current directory
-                    if (targetPathStr.startsWith("/")) {
+                    // Check if the target is the home directory alias ~
+                    if (targetPathStr.equals("~")) {
+                        String homeDir = System.getenv("HOME");
+                        if (homeDir != null) {
+                            targetPath = Paths.get(homeDir);
+                        } else {
+                            // Fallback in case HOME isn't set (unlikely in the test environment)
+                            targetPath = Paths.get(System.getProperty("user.home"));
+                        }
+                    } 
+                    // Handle absolute paths
+                    else if (targetPathStr.startsWith("/")) {
                         targetPath = Paths.get(targetPathStr);
-                    } else {
+                    } 
+                    // Handle relative paths
+                    else {
                         targetPath = Paths.get(currentWorkingDirectory, targetPathStr);
                     }
 
-                    // .normalize() resolves internal shortcuts like "." and ".." smoothly
                     Path normalizedPath = targetPath.normalize();
                     File targetDir = normalizedPath.toFile();
 
-                    // Check if the target resolved directory actually exists
                     if (targetDir.exists() && targetDir.isDirectory()) {
                         currentWorkingDirectory = targetDir.getAbsolutePath();
                     } else {
