@@ -31,6 +31,18 @@ public class Main {
                 continue;
             }
 
+            // --- Detect Background execution flag (&) ---
+            boolean runInBackground = false;
+            if (argsList.get(argsList.size() - 1).equals("&")) {
+                runInBackground = true;
+                // Pop the ampersand out of the executable argument array context
+                argsList.remove(argsList.size() - 1);
+            }
+
+            if (argsList.isEmpty()) {
+                continue;
+            }
+
             // --- Detect Redirection Operators (> / 1> / >> / 1>> / 2> / 2>>) ---
             String stdoutRedirectFile = null;
             String stderrRedirectFile = null;
@@ -142,8 +154,7 @@ public class Main {
                 }
                 // 5. Handle the "jobs" builtin command
                 else if (command.equals("jobs")) {
-                    // Stage Requirement: Empty implementation. 
-                    // When there are no background jobs, it should produce no output.
+                    // Empty implementation per stage specifications
                 }
                 // 6. Handle the "type" builtin command
                 else if (command.equals("type")) {
@@ -191,17 +202,32 @@ public class Main {
                         }
                         
                         Process process = processBuilder.start();
-                        process.waitFor();
+                        
+                        if (runInBackground) {
+                            // Extract process identifier natively (available starting in Java 9)
+                            long pid = process.pid();
+                            // Per requirements, only 1 job runs at a time in this stage, so job index is hardcoded to [1]
+                            System.out.println("[1] " + pid);
+                            System.out.flush();
+                            
+                            // DO NOT call process.waitFor(). Leak it asynchronously and continue loop.
+                        } else {
+                            process.waitFor();
+                        }
                     } else {
                         errStream.println(command + ": command not found");
                     }
                 }
             } finally {
-                if (stdoutRedirectFile != null) {
-                    outStream.close();
-                }
-                if (stderrRedirectFile != null) {
-                    errStream.close();
+                // If running in background, closing streams early can crash active background pipelines.
+                // We only safely trigger cleanup closures for synchronous tracking contexts.
+                if (!runInBackground) {
+                    if (stdoutRedirectFile != null) {
+                        outStream.close();
+                    }
+                    if (stderrRedirectFile != null) {
+                        errStream.close();
+                    }
                 }
             }
         }
