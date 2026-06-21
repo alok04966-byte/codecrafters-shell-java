@@ -4,6 +4,7 @@ import java.io.PrintStream;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Scanner;
 import java.util.concurrent.TimeUnit;
@@ -11,7 +12,6 @@ import java.util.concurrent.TimeUnit;
 public class Main {
     private static String currentWorkingDirectory = System.getProperty("user.dir");
     
-    // --- Data structure to track background jobs ---
     private static class BackgroundJob {
         int jobNumber;
         Process process; 
@@ -27,13 +27,11 @@ public class Main {
             this.status = "Running"; 
         }
 
-        // Custom isAlive check to mitigate race conditions with the CodeCrafters tester
         public boolean isAlive() {
             if (!this.process.isAlive()) {
                 return false;
             }
             try {
-                // Give the OS a 10ms window to register process termination before returning true
                 return !this.process.waitFor(10, TimeUnit.MILLISECONDS);
             } catch (InterruptedException e) {
                 return true;
@@ -47,7 +45,6 @@ public class Main {
         Scanner scanner = new Scanner(System.in);
 
         while (true) {
-            // --- 1. Auto-reap completed background jobs before prompt ---
             List<BackgroundJob> autoReapedJobs = new ArrayList<>();
             int currentJobCount = jobList.size();
             
@@ -64,7 +61,6 @@ public class Main {
                     
                     job.status = "Done";
                     
-                    // Strip trailing '&' for Done jobs before printing
                     String displayCommand = job.commandString;
                     if (displayCommand.endsWith("&")) {
                         displayCommand = displayCommand.substring(0, displayCommand.length() - 1).trim();
@@ -75,10 +71,8 @@ public class Main {
                 }
             }
             
-            // Remove reaped jobs from the table so they don't appear again
             jobList.removeAll(autoReapedJobs);
 
-            // --- 2. Print Prompt ---
             System.out.print("$ ");
             System.out.flush();
 
@@ -98,7 +92,6 @@ public class Main {
                 continue;
             }
 
-            // --- Detect Background execution flag (&) ---
             boolean runInBackground = false;
             if (argsList.get(argsList.size() - 1).equals("&")) {
                 runInBackground = true;
@@ -109,7 +102,60 @@ public class Main {
                 continue;
             }
 
-            // --- Detect Redirection Operators ---
+            int pipeIndex = argsList.indexOf("|");
+            if (pipeIndex != -1) {
+                List<String> leftArgs = new ArrayList<>(argsList.subList(0, pipeIndex));
+                List<String> rightArgs = new ArrayList<>(argsList.subList(pipeIndex + 1, argsList.size()));
+
+                String leftCmd = leftArgs.get(0);
+                String rightCmd = rightArgs.get(0);
+
+                String leftExe = getExecutablePath(leftCmd);
+                String rightExe = getExecutablePath(rightCmd);
+
+                if (leftExe != null && rightExe != null) {
+                    ProcessBuilder pb1 = new ProcessBuilder(leftArgs);
+                    pb1.directory(new File(currentWorkingDirectory));
+
+                    ProcessBuilder pb2 = new ProcessBuilder(rightArgs);
+                    pb2.directory(new File(currentWorkingDirectory));
+
+                    pb1.redirectError(ProcessBuilder.Redirect.INHERIT);
+                    pb2.redirectError(ProcessBuilder.Redirect.INHERIT);
+                    pb2.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+
+                    try {
+                        List<Process> processes = ProcessBuilder.startPipeline(Arrays.asList(pb1, pb2));
+                        Process lastProcess = processes.get(processes.size() - 1);
+                        
+                        if (runInBackground) {
+                            long pid = lastProcess.pid();
+                            int newJobNumber = 1;
+                            if (!jobList.isEmpty()) {
+                                int maxJobNumber = 0;
+                                for (BackgroundJob j : jobList) {
+                                    if (j.jobNumber > maxJobNumber) {
+                                        maxJobNumber = j.jobNumber;
+                                    }
+                                }
+                                newJobNumber = maxJobNumber + 1;
+                            }
+                            System.out.println("[" + newJobNumber + "] " + pid);
+                            System.out.flush();
+                            jobList.add(new BackgroundJob(newJobNumber, lastProcess, pid, originalCommandString));
+                        } else {
+                            lastProcess.waitFor();
+                        }
+                    } catch (Exception e) {
+                        System.err.println("Error: " + e.getMessage());
+                    }
+                } else {
+                    if (leftExe == null) System.err.println(leftCmd + ": command not found");
+                    else System.err.println(rightCmd + ": command not found");
+                }
+                continue;
+            }
+
             String stdoutRedirectFile = null;
             String stderrRedirectFile = null;
             boolean appendStdout = false;
@@ -172,11 +218,9 @@ public class Main {
             }
 
             try {
-                // Builtin: exit
                 if (command.equals("exit")) {
                     break;
                 } 
-                // Builtin: echo
                 else if (command.equals("echo")) {
                     StringBuilder sb = new StringBuilder();
                     for (int i = 1; i < commandArgs.size(); i++) {
@@ -187,11 +231,9 @@ public class Main {
                     }
                     outStream.println(sb.toString());
                 } 
-                // Builtin: pwd
                 else if (command.equals("pwd")) {
                     outStream.println(currentWorkingDirectory);
                 }
-                // Builtin: cd
                 else if (command.equals("cd")) {
                     if (commandArgs.size() > 1) {
                         String targetPathStr = commandArgs.get(1);
@@ -216,7 +258,6 @@ public class Main {
                         }
                     }
                 }
-                // Builtin: jobs
                 else if (command.equals("jobs")) {
                     List<BackgroundJob> toRemove = new ArrayList<>();
                     int totalJobs = jobList.size();
@@ -248,7 +289,6 @@ public class Main {
                     
                     jobList.removeAll(toRemove);
                 }
-                // Builtin: type
                 else if (command.equals("type")) {
                     if (commandArgs.size() > 1) {
                         String commandToCheck = commandArgs.get(1);
@@ -266,7 +306,6 @@ public class Main {
                         }
                     }
                 }
-                // External Programs
                 else {
                     String executablePath = getExecutablePath(command);
                     if (executablePath != null) {
@@ -298,7 +337,6 @@ public class Main {
                         if (runInBackground) {
                             long pid = process.pid();
                             
-                            // --- DYNAMIC JOB NUMBER RECYCLING CALCULATION ---
                             int newJobNumber = 1;
                             if (!jobList.isEmpty()) {
                                 int maxJobNumber = 0;
@@ -307,7 +345,7 @@ public class Main {
                                         maxJobNumber = j.jobNumber;
                                     }
                                 }
-                                newJobNumber = maxJobNumber + 1; // 1 + max job ID
+                                newJobNumber = maxJobNumber + 1;
                             }
                             
                             System.out.println("[" + newJobNumber + "] " + pid);
