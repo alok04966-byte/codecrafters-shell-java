@@ -65,7 +65,7 @@ public class Main {
                     if (i + 1 < argsList.size()) {
                         stderrRedirectFile = argsList.get(i + 1);
                         redirectIndex = i;
-                        appendStderr = true; // Toggle Append Mode for Stderr
+                        appendStderr = true;
                         break;
                     }
                 }
@@ -85,13 +85,11 @@ public class Main {
             File stdoutFileTarget = null;
             File stderrFileTarget = null;
 
-            // Handle standard output redirection setup (Overwrite vs Append)
             if (stdoutRedirectFile != null) {
                 stdoutFileTarget = resolveFile(stdoutRedirectFile);
                 outStream = new PrintStream(new FileOutputStream(stdoutFileTarget, appendStdout));
             }
 
-            // Handle standard error redirection setup (Overwrite vs Append)
             if (stderrRedirectFile != null) {
                 stderrFileTarget = resolveFile(stderrRedirectFile);
                 errStream = new PrintStream(new FileOutputStream(stderrFileTarget, appendStderr));
@@ -142,12 +140,18 @@ public class Main {
                         }
                     }
                 }
-                // 5. Handle the "type" builtin command
+                // 5. Handle the "jobs" builtin command
+                else if (command.equals("jobs")) {
+                    // Stage Requirement: Empty implementation. 
+                    // When there are no background jobs, it should produce no output.
+                }
+                // 6. Handle the "type" builtin command
                 else if (command.equals("type")) {
                     if (commandArgs.size() > 1) {
                         String commandToCheck = commandArgs.get(1);
                         if (commandToCheck.equals("echo") || commandToCheck.equals("exit") || 
-                            commandToCheck.equals("type") || commandToCheck.equals("pwd") || commandToCheck.equals("cd")) {
+                            commandToCheck.equals("type") || commandToCheck.equals("pwd") || 
+                            commandToCheck.equals("cd")   || commandToCheck.equals("jobs")) {
                             outStream.println(commandToCheck + " is a shell builtin");
                         } else {
                             String executablePath = getExecutablePath(commandToCheck);
@@ -159,14 +163,13 @@ public class Main {
                         }
                     }
                 }
-                // 6. Handle External Programs
+                // 7. Handle External Programs
                 else {
                     String executablePath = getExecutablePath(command);
                     if (executablePath != null) {
                         ProcessBuilder processBuilder = new ProcessBuilder(commandArgs);
                         processBuilder.directory(new File(currentWorkingDirectory));
                         
-                        // Apply output routing configurations to the system environment builder
                         if (stdoutFileTarget != null) {
                             if (appendStdout) {
                                 processBuilder.redirectOutput(ProcessBuilder.Redirect.appendTo(stdoutFileTarget));
