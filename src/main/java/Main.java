@@ -24,7 +24,7 @@ public class Main {
                 continue;
             }
 
-            // Parse input handling single quotes, double quotes, and backslashes
+            // Parse input handling single quotes, double quotes, and contextual backslashes
             List<String> argsList = parseArguments(input);
             if (argsList.isEmpty()) {
                 continue;
@@ -112,42 +112,61 @@ public class Main {
     }
 
     /**
-     * Parses the command line input into separate arguments,
-     * respecting single quotes, double quotes, and backslash escapes outside quotes.
+     * Parses the command line input into separate arguments, respecting single quotes,
+     * double quotes, and backslash rules inside and outside of double quotes.
      */
     private static List<String> parseArguments(String input) {
         List<String> result = new ArrayList<>();
         StringBuilder currentArg = new StringBuilder();
         boolean inSingleQuotes = false;
         boolean inDoubleQuotes = false;
-        boolean escaped = false; 
         boolean hasContent = false; 
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            if (escaped) {
-                // If the previous character was an unquoted backslash, append this character literally
-                currentArg.append(c);
-                hasContent = true;
-                escaped = false; // Reset the escape flag
-            } else if (c == '\\' && !inSingleQuotes && !inDoubleQuotes) {
-                // Trigger escape mode only if we are completely outside of quotes
-                escaped = true;
-                hasContent = true; 
-            } else if (c == '\'' && !inDoubleQuotes) {
+            // 1. Handle backslash outside of any quotes
+            if (c == '\\' && !inSingleQuotes && !inDoubleQuotes) {
+                if (i + 1 < input.length()) {
+                    currentArg.append(input.charAt(++i)); // Append next character literally
+                    hasContent = true;
+                }
+            } 
+            // 2. Handle backslash inside double quotes
+            else if (c == '\\' && inDoubleQuotes) {
+                if (i + 1 < input.length()) {
+                    char next = input.charAt(i + 1);
+                    // Only escape if followed by ", \, $, or \n
+                    if (next == '"' || next == '\\' || next == '$' || next == '\n') {
+                        currentArg.append(next);
+                        i++; // Consume the escaped character
+                    } else {
+                        currentArg.append(c); // Keep the backslash as a literal
+                    }
+                    hasContent = true;
+                } else {
+                    currentArg.append(c);
+                    hasContent = true;
+                }
+            } 
+            // 3. Handle quote context toggles
+            else if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
                 hasContent = true;
             } else if (c == '"' && !inSingleQuotes) {
                 inDoubleQuotes = !inDoubleQuotes;
                 hasContent = true;
-            } else if (Character.isWhitespace(c) && !inSingleQuotes && !inDoubleQuotes) {
+            } 
+            // 4. Handle argument separators
+            else if (Character.isWhitespace(c) && !inSingleQuotes && !inDoubleQuotes) {
                 if (hasContent) {
                     result.add(currentArg.toString());
                     currentArg.setLength(0);
                     hasContent = false;
                 }
-            } else {
+            } 
+            // 5. Handle any standard literal characters
+            else {
                 currentArg.append(c);
                 hasContent = true;
             }
