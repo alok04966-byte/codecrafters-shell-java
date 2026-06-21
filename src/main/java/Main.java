@@ -15,13 +15,13 @@ public class Main {
         int jobNumber;
         long pid;
         String commandString;
-        String status; // Track job status string
+        String status; 
 
         public BackgroundJob(int jobNumber, long pid, String commandString) {
             this.jobNumber = jobNumber;
             this.pid = pid;
             this.commandString = commandString;
-            this.status = "Running"; // Default status for this stage
+            this.status = "Running"; 
         }
     }
 
@@ -57,8 +57,6 @@ public class Main {
             if (argsList.get(argsList.size() - 1).equals("&")) {
                 runInBackground = true;
                 argsList.remove(argsList.size() - 1);
-                
-                // Do not strip ampersand here! The tester expects it inside the command output.
             }
 
             if (argsList.isEmpty()) {
@@ -174,10 +172,20 @@ public class Main {
                 }
                 // 5. Handle the "jobs" builtin command
                 else if (command.equals("jobs")) {
-                    // Formats using structural rules: [%d]+  %-24s%s\n
-                    // %-24s pads "Running" with spaces to take exactly 24 character slots.
-                    for (BackgroundJob job : jobList) {
-                        outStream.printf("[%d]+  %-24s%s\n", job.jobNumber, job.status, job.commandString);
+                    int totalJobs = jobList.size();
+                    for (int i = 0; i < totalJobs; i++) {
+                        BackgroundJob job = jobList.get(i);
+                        char marker = ' ';
+                        
+                        // Calculate marker based on position relative to the end of the list
+                        if (i == totalJobs - 1) {
+                            marker = '+'; // Most recent
+                        } else if (i == totalJobs - 2) {
+                            marker = '-'; // Second most recent
+                        }
+                        
+                        // Formats using structural rules: [%d]%c  %-24s%s\n
+                        outStream.printf("[%d]%c  %-24s%s\n", job.jobNumber, marker, job.status, job.commandString);
                     }
                 }
                 // 6. Handle the "type" builtin command
