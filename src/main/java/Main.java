@@ -24,7 +24,7 @@ public class Main {
                 continue;
             }
 
-            // Parse input safely handling single and double quotes
+            // Parse input handling single quotes, double quotes, and backslashes
             List<String> argsList = parseArguments(input);
             if (argsList.isEmpty()) {
                 continue;
@@ -38,7 +38,6 @@ public class Main {
             } 
             // 2. Handle the "echo" builtin command
             else if (command.equals("echo")) {
-                // Combine all parsed arguments after 'echo', separated by a single space
                 StringBuilder sb = new StringBuilder();
                 for (int i = 1; i < argsList.size(); i++) {
                     sb.append(argsList.get(i));
@@ -114,35 +113,41 @@ public class Main {
 
     /**
      * Parses the command line input into separate arguments,
-     * respecting both single (') and double (") quotes.
+     * respecting single quotes, double quotes, and backslash escapes outside quotes.
      */
     private static List<String> parseArguments(String input) {
         List<String> result = new ArrayList<>();
         StringBuilder currentArg = new StringBuilder();
         boolean inSingleQuotes = false;
         boolean inDoubleQuotes = false;
-        boolean hasContent = false; // Tracks if we are constructing a token context
+        boolean escaped = false; 
+        boolean hasContent = false; 
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            if (c == '\'' && !inDoubleQuotes) {
-                // Toggle single quote state only if we aren't already inside double quotes
+            if (escaped) {
+                // If the previous character was an unquoted backslash, append this character literally
+                currentArg.append(c);
+                hasContent = true;
+                escaped = false; // Reset the escape flag
+            } else if (c == '\\' && !inSingleQuotes && !inDoubleQuotes) {
+                // Trigger escape mode only if we are completely outside of quotes
+                escaped = true;
+                hasContent = true; 
+            } else if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
                 hasContent = true;
             } else if (c == '"' && !inSingleQuotes) {
-                // Toggle double quote state only if we aren't already inside single quotes
                 inDoubleQuotes = !inDoubleQuotes;
                 hasContent = true;
             } else if (Character.isWhitespace(c) && !inSingleQuotes && !inDoubleQuotes) {
-                // If we hit an unquoted whitespace, finalize the current argument token
                 if (hasContent) {
                     result.add(currentArg.toString());
                     currentArg.setLength(0);
                     hasContent = false;
                 }
             } else {
-                // Accumulate normal characters or literal internal quotes
                 currentArg.append(c);
                 hasContent = true;
             }
