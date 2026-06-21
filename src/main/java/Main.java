@@ -31,22 +31,29 @@ public class Main {
                 continue;
             }
 
-            // --- Check for stdout redirection (> or 1>) ---
-            String redirectFile = null;
+            // --- Detect Redirection Operators (> / 1> / 2>) ---
+            String stdoutRedirectFile = null;
+            String stderrRedirectFile = null;
             int redirectIndex = -1;
 
             for (int i = 0; i < argsList.size(); i++) {
                 String arg = argsList.get(i);
                 if (arg.equals(">") || arg.equals("1>")) {
                     if (i + 1 < argsList.size()) {
-                        redirectFile = argsList.get(i + 1);
+                        stdoutRedirectFile = argsList.get(i + 1);
+                        redirectIndex = i;
+                        break;
+                    }
+                } else if (arg.equals("2>")) {
+                    if (i + 1 < argsList.size()) {
+                        stderrRedirectFile = argsList.get(i + 1);
                         redirectIndex = i;
                         break;
                     }
                 }
             }
 
-            // If redirection is found, separate the command arguments from the file targeting
+            // Siphon off redirection parameters from the core executable context
             List<String> commandArgs = argsList;
             if (redirectIndex != -1) {
                 commandArgs = new ArrayList<>(argsList.subList(0, redirectIndex));
@@ -54,26 +61,22 @@ public class Main {
 
             String command = commandArgs.get(0);
 
-            // Set up our output stream target (Default to system console)
-            PrintStream originalOut = System.out;
+            // Initialize fallback standard target routing
             PrintStream outStream = System.out;
-            File fileTarget = null;
+            PrintStream errStream = System.err;
+            File stdoutFileTarget = null;
+            File stderrFileTarget = null;
 
-            if (redirectFile != null) {
-                // Resolve relative path vs absolute path for the output destination
-                if (redirectFile.startsWith("/")) {
-                    fileTarget = new File(redirectFile);
-                } else {
-                    fileTarget = Paths.get(currentWorkingDirectory, redirectFile).toFile();
-                }
-                
-                // Ensure parent directories exist
-                if (fileTarget.getParentFile() != null) {
-                    fileTarget.getParentFile().mkdirs();
-                }
-                
-                // Create stream that overwrites the file
-                outStream = new PrintStream(new FileOutputStream(fileTarget, false));
+            // Handle standard output redirection setup
+            if (stdoutRedirectFile != null) {
+                stdoutFileTarget = resolveFile(stdoutRedirectFile);
+                outStream = new PrintStream(new FileOutputStream(stdoutFileTarget, false));
+            }
+
+            // Handle standard error redirection setup
+            if (stderrRedirectFile != null) {
+                stderrFileTarget = resolveFile(stderrRedirectFile);
+                errStream = new PrintStream(new FileOutputStream(stderrFileTarget, false));
             }
 
             try {
@@ -117,7 +120,7 @@ public class Main {
                         if (targetDir.exists() && targetDir.isDirectory()) {
                             currentWorkingDirectory = targetDir.getAbsolutePath();
                         } else {
-                            System.err.println("cd: " + targetPathStr + ": No such file or directory");
+                            errStream.println("cd: " + targetPathStr + ": No such file or directory");
                         }
                     }
                 }
@@ -138,36 +141,55 @@ public class Main {
                         }
                     }
                 }
-                // 6. Handle External Programs (like cat, ls)
+                // 6. Handle External Programs
                 else {
                     String executablePath = getExecutablePath(command);
                     if (executablePath != null) {
                         ProcessBuilder processBuilder = new ProcessBuilder(commandArgs);
                         processBuilder.directory(new File(currentWorkingDirectory));
                         
-                        // If output redirection is active, route ProcessBuilder to the file target
-                        if (fileTarget != null) {
-                            processBuilder.redirectOutput(fileTarget);
+                        // Apply output routing configurations to the system environment builder
+                        if (stdoutFileTarget != null) {
+                            processBuilder.redirectOutput(stdoutFileTarget);
                         } else {
                             processBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                         }
                         
-                        // Error output ALWAYS inherits to standard terminal console stream
-                        processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        if (stderrFileTarget != null) {
+                            processBuilder.redirectError(stderrFileTarget);
+                        } else {
+                            processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        }
                         
                         Process process = processBuilder.start();
                         process.waitFor();
                     } else {
-                        System.err.println(command + ": command not found");
+                        errStream.println(command + ": command not found");
                     }
                 }
-            } finally {
-                // Ensure we cleanly close custom file streams and never leak standard system output
-                if (redirectFile != null) {
+            } // Close any custom file streaming scopes to ensure flush safety
+            finally {
+                if (stdoutRedirectFile != null) {
                     outStream.close();
+                }
+                if (stderrRedirectFile != null) {
+                    errStream.close();
                 }
             }
         }
+    }
+
+    private static File resolveFile(String pathStr) {
+        File file;
+        if (pathStr.startsWith("/")) {
+            file = new File(pathStr);
+        } else {
+            file = Paths.get(currentWorkingDirectory, pathStr).toFile();
+        }
+        if (file.getParentFile() != null) {
+            file.getParentFile().mkdirs();
+        }
+        return file;
     }
 
     private static List<String> parseArguments(String input) {
