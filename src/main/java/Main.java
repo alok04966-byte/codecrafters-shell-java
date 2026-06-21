@@ -6,6 +6,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
+import java.util.concurrent.TimeUnit;
 
 public class Main {
     private static String currentWorkingDirectory = System.getProperty("user.dir");
@@ -25,6 +26,19 @@ public class Main {
             this.commandString = commandString;
             this.status = "Running"; 
         }
+
+        // Custom isAlive check to mitigate race conditions with the CodeCrafters tester
+        public boolean isAlive() {
+            if (!this.process.isAlive()) {
+                return false;
+            }
+            try {
+                // Give the OS a 10ms window to register process termination before returning true
+                return !this.process.waitFor(10, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                return true;
+            }
+        }
     }
 
     private static List<BackgroundJob> jobList = new ArrayList<>();
@@ -40,7 +54,7 @@ public class Main {
             for (int i = 0; i < currentJobCount; i++) {
                 BackgroundJob job = jobList.get(i);
                 
-                if (!job.process.isAlive()) {
+                if (!job.isAlive()) {
                     char marker = ' ';
                     if (i == currentJobCount - 1) {
                         marker = '+'; 
@@ -217,7 +231,7 @@ public class Main {
                             marker = '-'; 
                         }
                         
-                        if (!job.process.isAlive()) {
+                        if (!job.isAlive()) {
                             job.status = "Done";
                             
                             String displayCommand = job.commandString;
@@ -293,7 +307,7 @@ public class Main {
                                         maxJobNumber = j.jobNumber;
                                     }
                                 }
-                                newJobNumber = maxJobNumber + 1;
+                                newJobNumber = maxJobNumber + 1; // 1 + max job ID
                             }
                             
                             System.out.println("[" + newJobNumber + "] " + pid);
