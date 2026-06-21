@@ -13,7 +13,7 @@ public class Main {
     // --- Data structure to track background jobs ---
     private static class BackgroundJob {
         int jobNumber;
-        Process process; // Reference to the process to check lifecycle
+        Process process; 
         long pid;
         String commandString;
         String status; 
@@ -34,6 +34,38 @@ public class Main {
         Scanner scanner = new Scanner(System.in);
 
         while (true) {
+            // --- 1. Auto-reap completed background jobs before prompt ---
+            List<BackgroundJob> autoReapedJobs = new ArrayList<>();
+            int currentJobCount = jobList.size();
+            
+            for (int i = 0; i < currentJobCount; i++) {
+                BackgroundJob job = jobList.get(i);
+                
+                if (!job.process.isAlive()) {
+                    char marker = ' ';
+                    if (i == currentJobCount - 1) {
+                        marker = '+'; 
+                    } else if (i == currentJobCount - 2) {
+                        marker = '-'; 
+                    }
+                    
+                    job.status = "Done";
+                    
+                    // Strip trailing '&' for Done jobs before printing
+                    String displayCommand = job.commandString;
+                    if (displayCommand.endsWith("&")) {
+                        displayCommand = displayCommand.substring(0, displayCommand.length() - 1).trim();
+                    }
+                    
+                    System.out.printf("[%d]%c  %-24s%s\n", job.jobNumber, marker, job.status, displayCommand);
+                    autoReapedJobs.add(job);
+                }
+            }
+            
+            // Remove reaped jobs from the table so they don't appear again
+            jobList.removeAll(autoReapedJobs);
+
+            // --- 2. Print Prompt ---
             System.out.print("$ ");
             System.out.flush();
 
@@ -46,7 +78,6 @@ public class Main {
                 continue;
             }
 
-            // Save a clean copy of the original input string for job tracking before token manipulation
             String originalCommandString = input;
 
             List<String> argsList = parseArguments(input);
@@ -65,7 +96,7 @@ public class Main {
                 continue;
             }
 
-            // --- Detect Redirection Operators (> / 1> / >> / 1>> / 2> / 2>>) ---
+            // --- Detect Redirection Operators ---
             String stdoutRedirectFile = null;
             String stderrRedirectFile = null;
             boolean appendStdout = false;
@@ -128,11 +159,11 @@ public class Main {
             }
 
             try {
-                // 1. Handle the "exit" builtin command
+                // Builtin: exit
                 if (command.equals("exit")) {
                     break;
                 } 
-                // 2. Handle the "echo" builtin command
+                // Builtin: echo
                 else if (command.equals("echo")) {
                     StringBuilder sb = new StringBuilder();
                     for (int i = 1; i < commandArgs.size(); i++) {
@@ -143,11 +174,11 @@ public class Main {
                     }
                     outStream.println(sb.toString());
                 } 
-                // 3. Handle the "pwd" builtin command
+                // Builtin: pwd
                 else if (command.equals("pwd")) {
                     outStream.println(currentWorkingDirectory);
                 }
-                // 4. Handle the "cd" builtin command
+                // Builtin: cd
                 else if (command.equals("cd")) {
                     if (commandArgs.size() > 1) {
                         String targetPathStr = commandArgs.get(1);
@@ -172,7 +203,7 @@ public class Main {
                         }
                     }
                 }
-                // 5. Handle the "jobs" builtin command
+                // Builtin: jobs
                 else if (command.equals("jobs")) {
                     List<BackgroundJob> toRemove = new ArrayList<>();
                     int totalJobs = jobList.size();
@@ -181,34 +212,30 @@ public class Main {
                         BackgroundJob job = jobList.get(i);
                         char marker = ' ';
                         
-                        // Dynamically calculate marker based on current list state
                         if (i == totalJobs - 1) {
-                            marker = '+'; // Most recent remaining
+                            marker = '+';
                         } else if (i == totalJobs - 2) {
-                            marker = '-'; // Second most recent remaining
+                            marker = '-'; 
                         }
                         
-                        // Check if the process has terminated
                         if (!job.process.isAlive()) {
                             job.status = "Done";
                             
-                            // Strip trailing '&' for Done jobs before printing
                             String displayCommand = job.commandString;
                             if (displayCommand.endsWith("&")) {
                                 displayCommand = displayCommand.substring(0, displayCommand.length() - 1).trim();
                             }
                             
                             outStream.printf("[%d]%c  %-24s%s\n", job.jobNumber, marker, job.status, displayCommand);
-                            toRemove.add(job); // Mark for removal
+                            toRemove.add(job);
                         } else {
                             outStream.printf("[%d]%c  %-24s%s\n", job.jobNumber, marker, job.status, job.commandString);
                         }
                     }
                     
-                    // Clean up all completed jobs ensuring future commands shift markers appropriately
                     jobList.removeAll(toRemove);
                 }
-                // 6. Handle the "type" builtin command
+                // Builtin: type
                 else if (command.equals("type")) {
                     if (commandArgs.size() > 1) {
                         String commandToCheck = commandArgs.get(1);
@@ -226,7 +253,7 @@ public class Main {
                         }
                     }
                 }
-                // 7. Handle External Programs
+                // External Programs
                 else {
                     String executablePath = getExecutablePath(command);
                     if (executablePath != null) {
@@ -260,7 +287,6 @@ public class Main {
                             System.out.println("[" + nextJobNumber + "] " + pid);
                             System.out.flush();
                             
-                            // Save job metadata alongside process reference
                             jobList.add(new BackgroundJob(nextJobNumber, process, pid, originalCommandString));
                             nextJobNumber++;
                         } else {
