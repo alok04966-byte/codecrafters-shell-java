@@ -13,7 +13,7 @@ public class Main {
     // --- Data structure to track background jobs ---
     private static class BackgroundJob {
         int jobNumber;
-        Process process; // Store reference to process to check if it's alive
+        Process process; // Reference to the process to check lifecycle
         long pid;
         String commandString;
         String status; 
@@ -181,31 +181,31 @@ public class Main {
                         BackgroundJob job = jobList.get(i);
                         char marker = ' ';
                         
-                        // Calculate marker based on position relative to the end of the list
+                        // Dynamically calculate marker based on current list state
                         if (i == totalJobs - 1) {
-                            marker = '+'; // Most recent
+                            marker = '+'; // Most recent remaining
                         } else if (i == totalJobs - 2) {
-                            marker = '-'; // Second most recent
+                            marker = '-'; // Second most recent remaining
                         }
                         
                         // Check if the process has terminated
                         if (!job.process.isAlive()) {
                             job.status = "Done";
                             
-                            // Strip trailing '&' for Done jobs
+                            // Strip trailing '&' for Done jobs before printing
                             String displayCommand = job.commandString;
                             if (displayCommand.endsWith("&")) {
                                 displayCommand = displayCommand.substring(0, displayCommand.length() - 1).trim();
                             }
                             
                             outStream.printf("[%d]%c  %-24s%s\n", job.jobNumber, marker, job.status, displayCommand);
-                            toRemove.add(job); // Mark for removal after printing
+                            toRemove.add(job); // Mark for removal
                         } else {
                             outStream.printf("[%d]%c  %-24s%s\n", job.jobNumber, marker, job.status, job.commandString);
                         }
                     }
                     
-                    // Clean up done jobs so they don't appear in future jobs commands
+                    // Clean up all completed jobs ensuring future commands shift markers appropriately
                     jobList.removeAll(toRemove);
                 }
                 // 6. Handle the "type" builtin command
@@ -260,7 +260,7 @@ public class Main {
                             System.out.println("[" + nextJobNumber + "] " + pid);
                             System.out.flush();
                             
-                            // Save job metadata, now storing the process object itself
+                            // Save job metadata alongside process reference
                             jobList.add(new BackgroundJob(nextJobNumber, process, pid, originalCommandString));
                             nextJobNumber++;
                         } else {
