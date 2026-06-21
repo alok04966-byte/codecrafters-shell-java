@@ -6,16 +6,23 @@ public class Main {
 
         // Run the Read-Eval-Print Loop indefinitely
         while (true) {
-            // 1. Display the prompt
             System.out.print("$ ");
-            
-            // (Optional but recommended) Flush output to ensure the prompt appears immediately
             System.out.flush();
 
-            // 2. Wait for user input
-            String input = scanner.nextLine();
+            // Exit the loop if the input stream is closed
+            if (!scanner.hasNextLine()) {
+                break;
+            }
 
-            // 3. Print the error message
+            String input = scanner.nextLine().trim();
+
+            // 1. Handle the "exit" builtin command
+            if (input.equals("exit") || input.equals("exit 0")) {
+                break; // This breaks the loop, allowing the program to terminate naturally
+                // Alternatively, you could use System.exit(0);
+            }
+
+            // 2. Fallback for invalid commands
             System.out.println(input + ": command not found");
         }
     }
