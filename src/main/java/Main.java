@@ -4,6 +4,9 @@ import java.util.List;
 import java.util.Scanner;
 
 public class Main {
+    // Maintain the internal state of the shell's current working directory
+    private static String currentWorkingDirectory = System.getProperty("user.dir");
+
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
@@ -20,7 +23,6 @@ public class Main {
                 continue;
             }
 
-            // Split input into command and its parts
             String[] inputParts = input.split("\\s+");
             String command = inputParts[0];
 
@@ -35,18 +37,33 @@ public class Main {
             } 
             // 3. Handle the "pwd" builtin command
             else if (command.equals("pwd")) {
-                // System.getProperty("user.dir") retrieves the current working directory path
-                String currentDirectory = System.getProperty("user.dir");
-                System.out.println(currentDirectory);
+                // Return our tracked current directory
+                System.out.println(currentWorkingDirectory);
             }
-            // 4. Handle the "type" builtin command
+            // 4. Handle the "cd" builtin command (Absolute Paths)
+            else if (command.equals("cd")) {
+                if (inputParts.length > 1) {
+                    String targetPath = inputParts[1];
+                    File targetDir = new File(targetPath);
+
+                    // Check if the directory exists and is actually a directory
+                    if (targetDir.exists() && targetDir.isDirectory()) {
+                        // Update our tracked working directory state
+                        currentWorkingDirectory = targetDir.getAbsolutePath();
+                    } else {
+                        System.out.println("cd: " + targetPath + ": No such file or directory");
+                    }
+                }
+            }
+            // 5. Handle the "type" builtin command
             else if (command.equals("type")) {
                 String commandToCheck = inputParts[1];
                 
                 if (commandToCheck.equals("echo") || 
                     commandToCheck.equals("exit") || 
                     commandToCheck.equals("type") ||
-                    commandToCheck.equals("pwd")) {
+                    commandToCheck.equals("pwd") ||
+                    commandToCheck.equals("cd")) {
                     System.out.println(commandToCheck + " is a shell builtin");
                 } else {
                     String executablePath = getExecutablePath(commandToCheck);
@@ -57,7 +74,7 @@ public class Main {
                     }
                 }
             }
-            // 5. Handle External Programs
+            // 6. Handle External Programs
             else {
                 String executablePath = getExecutablePath(command);
                 if (executablePath != null) {
@@ -68,6 +85,11 @@ public class Main {
                     }
 
                     ProcessBuilder processBuilder = new ProcessBuilder(commandList);
+                    
+                    // Crucial: Set the working directory for external commands 
+                    // so they launch from our tracked 'cd' location
+                    processBuilder.directory(new File(currentWorkingDirectory));
+                    
                     processBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                     processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
                     
