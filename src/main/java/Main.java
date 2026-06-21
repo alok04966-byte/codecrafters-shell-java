@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Scanner;
 
 public class Main {
-    // Maintain the internal state of the shell's current working directory
     private static String currentWorkingDirectory = System.getProperty("user.dir");
 
     public static void main(String[] args) throws Exception {
@@ -25,8 +24,13 @@ public class Main {
                 continue;
             }
 
-            String[] inputParts = input.split("\\s+");
-            String command = inputParts[0];
+            // Parse input safely handling single quotes
+            List<String> argsList = parseArguments(input);
+            if (argsList.isEmpty()) {
+                continue;
+            }
+
+            String command = argsList.get(0);
 
             // 1. Handle the "exit" builtin command
             if (command.equals("exit")) {
@@ -34,35 +38,32 @@ public class Main {
             } 
             // 2. Handle the "echo" builtin command
             else if (command.equals("echo")) {
-                String arguments = input.substring(5);
-                System.out.println(arguments);
+                // Combine all parsed arguments after 'echo', separated by a single space
+                StringBuilder sb = new StringBuilder();
+                for (int i = 1; i < argsList.size(); i++) {
+                    sb.append(argsList.get(i));
+                    if (i < argsList.size() - 1) {
+                        sb.append(" ");
+                    }
+                }
+                System.out.println(sb.toString());
             } 
             // 3. Handle the "pwd" builtin command
             else if (command.equals("pwd")) {
                 System.out.println(currentWorkingDirectory);
             }
-            // 4. Handle the "cd" builtin command (Absolute, Relative & Home Path Expansion)
+            // 4. Handle the "cd" builtin command
             else if (command.equals("cd")) {
-                if (inputParts.length > 1) {
-                    String targetPathStr = inputParts[1];
+                if (argsList.size() > 1) {
+                    String targetPathStr = argsList.get(1);
                     Path targetPath;
 
-                    // Check if the target is the home directory alias ~
                     if (targetPathStr.equals("~")) {
                         String homeDir = System.getenv("HOME");
-                        if (homeDir != null) {
-                            targetPath = Paths.get(homeDir);
-                        } else {
-                            // Fallback in case HOME isn't set (unlikely in the test environment)
-                            targetPath = Paths.get(System.getProperty("user.home"));
-                        }
-                    } 
-                    // Handle absolute paths
-                    else if (targetPathStr.startsWith("/")) {
+                        targetPath = Paths.get(homeDir != null ? homeDir : System.getProperty("user.home"));
+                    } else if (targetPathStr.startsWith("/")) {
                         targetPath = Paths.get(targetPathStr);
-                    } 
-                    // Handle relative paths
-                    else {
+                    } else {
                         targetPath = Paths.get(currentWorkingDirectory, targetPathStr);
                     }
 
@@ -78,46 +79,74 @@ public class Main {
             }
             // 5. Handle the "type" builtin command
             else if (command.equals("type")) {
-                String commandToCheck = inputParts[1];
-                
-                if (commandToCheck.equals("echo") || 
-                    commandToCheck.equals("exit") || 
-                    commandToCheck.equals("type") ||
-                    commandToCheck.equals("pwd") ||
-                    commandToCheck.equals("cd")) {
-                    System.out.println(commandToCheck + " is a shell builtin");
-                } else {
-                    String executablePath = getExecutablePath(commandToCheck);
-                    if (executablePath != null) {
-                        System.out.println(commandToCheck + " is " + executablePath);
+                if (argsList.size() > 1) {
+                    String commandToCheck = argsList.get(1);
+                    if (commandToCheck.equals("echo") || commandToCheck.equals("exit") || 
+                        commandToCheck.equals("type") || commandToCheck.equals("pwd") || commandToCheck.equals("cd")) {
+                        System.out.println(commandToCheck + " is a shell builtin");
                     } else {
-                        System.out.println(commandToCheck + ": not found");
+                        String executablePath = getExecutablePath(commandToCheck);
+                        if (executablePath != null) {
+                            System.out.println(commandToCheck + " is " + executablePath);
+                        } else {
+                            System.out.println(commandToCheck + ": not found");
+                        }
                     }
                 }
             }
-            // 6. Handle External Programs
+            // 6. Handle External Programs (like cat)
             else {
                 String executablePath = getExecutablePath(command);
                 if (executablePath != null) {
-                    List<String> commandList = new ArrayList<>();
-                    commandList.add(command); 
-                    for (int i = 1; i < inputParts.length; i++) {
-                        commandList.add(inputParts[i]);
-                    }
-
-                    ProcessBuilder processBuilder = new ProcessBuilder(commandList);
+                    ProcessBuilder processBuilder = new ProcessBuilder(argsList);
                     processBuilder.directory(new File(currentWorkingDirectory));
-                    
                     processBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                     processBuilder.redirectError(ProcessBuilder.Redirect.INHERIT);
                     
                     Process process = processBuilder.start();
                     process.waitFor();
                 } else {
-                    System.out.println(input + ": command not found");
+                    System.out.println(command + ": command not found");
                 }
             }
         }
+    }
+
+    /**
+     * Correctly parses the command line input into separate arguments,
+     * respecting single quotes, preserving spaces inside them, and handling concatenation.
+     */
+    private static List<String> parseArguments(String input) {
+        List<String> result = new ArrayList<>();
+        StringBuilder currentArg = new StringBuilder();
+        boolean inQuotes = false;
+        boolean hasContent = false; // Tracks if we're currently building a token
+
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
+            if (c == '\'') {
+                inQuotes = !inQuotes;
+                hasContent = true; // Quotes create an argument string context (even empty ones like '')
+            } else if (Character.isWhitespace(c) && !inQuotes) {
+                // If we hit an unquoted space, finalize the current argument token if it exists
+                if (hasContent) {
+                    result.add(currentArg.toString());
+                    currentArg.setLength(0);
+                    hasContent = false;
+                }
+            } else {
+                currentArg.append(c);
+                hasContent = true;
+            }
+        }
+
+        // Add the trailing argument if present
+        if (hasContent) {
+            result.add(currentArg.toString());
+        }
+
+        return result;
     }
 
     private static String getExecutablePath(String command) {
